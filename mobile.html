@@ -17,7 +17,7 @@
 
     <script>if(window.innerWidth>=768) window.location.href='index.html' + window.location.search;</script>
     <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
-    <script src="additional-services.js?v=2"></script>
+    <script src="additional-services.js?v=3"></script>
     <script src="referral-source.js?v=2"></script>
     <script src="premium-select.js?v=8"></script>
     <script>window.history.replaceState(null, document.title, '/' + window.location.search);</script>
@@ -1728,8 +1728,9 @@ function renderPublicCustomServices() {
         const isOnSite = typeof BosoServices !== 'undefined' && BosoServices.serviceIsOnSite(service);
         const isRental = typeof BosoServices !== 'undefined' && BosoServices.serviceIsRentalDay(service);
         const inputType = typeof BosoServices !== 'undefined' ? BosoServices.serviceInputType(service) : (service.inputType === 'counter' ? 'counter' : 'toggle');
-        const priceHint = typeof BosoServices !== 'undefined' ? BosoServices.formatServicePriceHint(service) : (service.description || '');
-        const subLabel = isOnSite ? 'Оплата на місці' : priceHint;
+        const subLabel = typeof BosoServices !== 'undefined' && BosoServices.formatServiceGuestHint
+            ? BosoServices.formatServiceGuestHint(service)
+            : (String(service.description || '').trim() || (isOnSite ? 'Оплата на місці' : ''));
         const maxQ = service.maxQuantity || 20;
         const maxD = Math.max(1, Math.min(Number(service.maxDays) || 14, nightsCap));
         const days = qty > 0 && typeof BosoServices !== 'undefined' ? BosoServices.getServiceDays(serviceDays, id) : 0;
