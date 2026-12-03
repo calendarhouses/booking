@@ -1,13 +1,14 @@
 /**
- * Реферальна атрибуція для гостьового сайту (Threads / Instagram).
+ * Реферальна атрибуція для гостьового сайту (Threads / Instagram / Facebook).
  *
  * Красиві посилання:
  *   https://boso.com.ua/threads
  *   https://boso.com.ua/instagram
- *   короткі: /t  /ig
+ *   https://boso.com.ua/facebook
+ *   короткі: /t  /ig  /fb
  *
- * Також працює: ?ref=threads | ?ref=instagram | ?utm_source=...
- * Канон у базі: "Threads" | "Instagram" | "Сайт".
+ * Також працює: ?ref=threads | ?ref=instagram | ?ref=facebook | ?utm_source=...
+ * Канон у базі: "Threads" | "Instagram" | "Facebook" | "Сайт".
  */
 (function (global) {
   var STORAGE_KEY = 'boso_ref_source';
@@ -19,19 +20,15 @@
     t: 'Threads',
     instagram: 'Instagram',
     insta: 'Instagram',
-    ig: 'Instagram'
+    ig: 'Instagram',
+    facebook: 'Facebook',
+    fb: 'Facebook'
   };
 
   function normalizeRefToken(raw) {
     var t = String(raw || '').trim().toLowerCase();
     if (!t) return '';
-    return REF_MAP[t] || '';
-  }
-
-  function canonicalizeStored(source) {
-    var s = String(source || '').trim();
-    if (s === 'Threads' || s === 'Instagram') return s;
-    return normalizeRefToken(s);
+    return Object.prototype.hasOwnProperty.call(REF_MAP, t) ? REF_MAP[t] : '';
   }
 
   function readUrlRef() {
@@ -44,7 +41,7 @@
     }
   }
 
-  /** /threads, /instagram, /t, /ig (також з .html) */
+  /** /threads, /instagram, /facebook, /t, /ig, /fb (також з .html) */
   function readPathRef() {
     try {
       var path = String(window.location.pathname || '').toLowerCase();
@@ -61,7 +58,7 @@
   }
 
   function saveAttribution(source) {
-    var canon = canonicalizeStored(source);
+    var canon = normalizeRefToken(source);
     if (!canon) return;
     var payload = JSON.stringify({ source: canon, ts: Date.now() });
     try { sessionStorage.setItem(STORAGE_KEY, payload); } catch (e1) {}
@@ -74,7 +71,7 @@
       var o = JSON.parse(raw);
       if (!o || !o.source || !o.ts) return '';
       if (Date.now() - Number(o.ts) > TTL_MS) return '';
-      return canonicalizeStored(o.source);
+      return normalizeRefToken(o.source);
     } catch (e) {
       return '';
     }
@@ -111,7 +108,7 @@
     return fromUrl || loadAttribution() || '';
   }
 
-  /** Джерело для payload броні: Threads | Instagram | Сайт. */
+  /** Джерело для payload броні: Threads | Instagram | Facebook | Сайт. */
   function getBookingSource() {
     captureFromUrl();
     return loadAttribution() || 'Сайт';
@@ -119,10 +116,10 @@
 
   function isGuestWebSource(source) {
     var s = String(source || '');
-    return s === 'Сайт' || s === 'Threads' || s === 'Instagram';
+    return s === 'Сайт' || s === 'Threads' || s === 'Instagram' || s === 'Facebook';
   }
 
-  /** Редірект з /threads|/instagram на головну (desktop/mobile). */
+  /** Редірект з /threads|/instagram|/facebook на головну (desktop/mobile). */
   function goHomeAfterCapture(explicitSource) {
     if (explicitSource) saveAttribution(explicitSource);
     else captureFromUrl();
