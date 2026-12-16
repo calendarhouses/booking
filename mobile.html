@@ -20,6 +20,7 @@
     <script src="additional-services.js?v=3"></script>
     <script src="referral-source.js?v=3"></script>
     <script src="premium-select.js?v=8"></script>
+    <script src="restaurant-menu.js?v=1"></script>
     <script>window.history.replaceState(null, document.title, '/' + window.location.search);</script>
     <title>BOSO | Бронювання котеджів</title>
     
@@ -256,6 +257,14 @@
         }
         .public-mobile-list-body {
             padding-top: calc(10px + var(--safe-top) + 10px + 38px + 12px);
+        }
+        @media (max-width: 380px) {
+            .public-mobile-brand { padding-left: 10px; padding-right: 10px; }
+            .public-mobile-brand__actions { gap: 5px; }
+            .public-mobile-brand__action { width: 35px; height: 35px; border-radius: 11px; }
+            .public-mobile-brand__action svg { width: 17px; height: 17px; }
+            .public-mobile-brand__logo { width: 34px; height: 34px; }
+            .public-mobile-brand__title { font-size: 19px; }
         }
 
         .cabin-card {
@@ -689,6 +698,9 @@
                 <h1 class="public-mobile-brand__title">BOSO</h1>
             </div>
             <div class="public-mobile-brand__actions">
+                <button type="button" class="public-mobile-brand__action" aria-label="Меню ресторану BARN BAR" title="Меню ресторану BARN BAR" onclick="openRestaurantMenu(event)">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>
+                </button>
                 <a class="public-mobile-brand__action" href="tel:+380672099463" aria-label="Зателефонувати" onclick="playClick && playClick()">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
                 </a>
