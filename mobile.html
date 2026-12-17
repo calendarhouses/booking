@@ -18,6 +18,7 @@
     <script>if(window.innerWidth>=768) window.location.href='index.html' + window.location.search;</script>
     <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
     <script src="additional-services.js?v=3"></script>
+    <script src="holiday-package.js?v=1"></script>
     <script src="referral-source.js?v=3"></script>
     <script src="premium-select.js?v=8"></script>
     <script src="restaurant-menu.js?v=1"></script>
@@ -1075,6 +1076,7 @@ let currentCabinId = null; let selectedCheckIn = null; let selectedCheckOut = nu
 let guestCount = 2; let extraDayGuests = 0; let hasPets = false; let hasCrib = false; let hasVat = false; let hasUbd = false; let calBase = new Date(); calBase.setDate(1);
 let customServicesList = [];
 let selectedServices = {};
+let holidayThermal = "none";
 let serviceDays = {};
 const CRIB_FEE = 500;
 
@@ -1452,6 +1454,7 @@ function showDetail(cabinId) {
     hasUbd = false;
     // 🟢 Скидаємо вибір динамічних послуг
     selectedServices = {};
+    holidayThermal = "none";
     serviceDays = {};
     if (document.getElementById('ubdNo')) document.getElementById('ubdNo').classList.add('active');
     if (document.getElementById('ubdYes')) document.getElementById('ubdYes').classList.remove('active');
@@ -1721,6 +1724,32 @@ function bookingNightsForServices() {
     return Math.max(1, Math.round((selectedCheckOut - selectedCheckIn) / 86400000));
 }
 
+function quotePublicHoliday(room, checkOut = selectedCheckOut) {
+    return BosoHolidayPackage.quote({
+        roomName: room?.name,
+        checkIn: selectedCheckIn ? dateStr(selectedCheckIn) : '',
+        checkOut: checkOut ? dateStr(checkOut) : '',
+        chanSelected: holidayThermal === 'chan',
+        saunaSelected: holidayThermal === 'sauna'
+    });
+}
+
+function publicHolidayServiceKind(service) {
+    if (service.kind === 'chan' || service.kind === 'sauna') return service.kind;
+    const tokens = String(service.name || '').toLocaleLowerCase('uk-UA').split(/[^а-яіїєґa-z]+/u);
+    return tokens.includes('чан') ? 'chan' : tokens.includes('сауна') ? 'sauna' : '';
+}
+
+function selectPublicHolidayService(choice) {
+    const room = roomsList.find(r => r.id == currentCabinId);
+    if (!quotePublicHoliday(room).matched || !['none','chan','sauna'].includes(choice)) return;
+    holidayThermal = choice;
+    renderPublicCustomServices();
+    const checkout = document.getElementById('drawer-step-checkout');
+    if (checkout && checkout.classList.contains('active')) renderCheckout();
+    else updateProceedBtn();
+}
+
 function renderPublicCustomServices() {
     const mount = document.getElementById('publicCustomServicesMount');
     if (!mount) return;
@@ -1730,11 +1759,17 @@ function renderPublicCustomServices() {
         ? BosoServices.listServicesForRoom(customServicesList, room)
         : customServicesList.filter(s => s.active !== false);
 
-    if (!services.length) { mount.innerHTML = ''; return; }
+    const holiday = quotePublicHoliday(room);
+    if (!services.length && !holiday.matched) { mount.innerHTML = ''; return; }
     const nightsCap = bookingNightsForServices();
 
-    let html = '';
+    let html = holiday.matched ? '<fieldset style="border:1px solid var(--border);border-radius:14px;padding:12px;margin:8px 0"><legend>Новорічний пакет</legend>' +
+        [['none','Без чана й сауни · 38 000 грн'],['chan','З чаном · 40 000 грн'],['sauna','Із сауною · 40 000 грн']].map(([value,label]) =>
+            '<label style="display:block;padding:7px 0"><input type="radio" name="holidayThermal" value="' + value + '" onchange="selectPublicHolidayService(this.value)"' +
+            (holidayThermal === value ? ' checked' : '') + '> ' + label + '</label>').join('') +
+        '<small>Можна обрати лише чан або сауну. Інші послуги оплачуються окремо.</small></fieldset>' : '';
     services.forEach(function(service) {
+        if (holiday.matched && publicHolidayServiceKind(service)) return;
         const id = String(service.id);
         const qty = Number(selectedServices[id] || 0);
         const isOnSite = typeof BosoServices !== 'undefined' && BosoServices.serviceIsOnSite(service);
@@ -2058,6 +2093,12 @@ function renderCheckout() {
             </div>
     `;
 
+    if (calc.holiday?.matched) {
+        const serviceLabel = calc.holiday.includedService === 'chan' ? 'Чан включено' :
+            calc.holiday.includedService === 'sauna' ? 'Сауну включено' : 'Без чана й сауни';
+        rows += '<div style="margin-bottom:12px;color:var(--accent);font-weight:600">Новорічний пакет · ' + serviceLabel + '</div>';
+    }
+
     if (calc.extraGuestFee > 0) {
         rows += `
             <div style="display: flex; justify-content: space-between; margin-bottom: 12px; font-size: 15px; color: #4B5563;">
@@ -2071,6 +2112,7 @@ function renderCheckout() {
     if (typeof BosoServices !== 'undefined' && customServicesList.length) {
         const _checkoutLines = BosoServices.buildServiceLines(customServicesList, selectedServices, { nights: nights, adults: guestCount, children: 0, serviceDays: serviceDays });
         _checkoutLines.forEach(function(line) {
+            if (calc.holiday?.matched && publicHolidayServiceKind(line)) return;
             if (line.onSite) {
                 rows += `<div style="display: flex; justify-content: space-between; margin-bottom: 12px; font-size: 15px; color: var(--accent);">
                     <span>${line.name}</span>
@@ -2174,7 +2216,12 @@ async function submitBooking() {
     let sysComment = [];
     // 🟢 Токени динамічних послуг (pets/crib/dayGuests/chan)
     if (typeof BosoServices !== 'undefined') {
-        BosoServices.buildServiceCommentTokens(selectedServices, customServicesList, {}, serviceDays).forEach(t => sysComment.push(t));
+        BosoServices.buildServiceCommentTokens(
+            quotePublicHoliday(roomsList.find(r => r.id == currentCabinId)).matched
+                ? Object.fromEntries(Object.entries(selectedServices).filter(([id]) =>
+                    !customServicesList.some(service => String(service.id) === id && publicHolidayServiceKind(service)))) : selectedServices,
+            quotePublicHoliday(roomsList.find(r => r.id == currentCabinId)).matched
+                ? customServicesList.filter(service => !publicHolidayServiceKind(service)) : customServicesList, {}, serviceDays).forEach(t => sysComment.push(t));
     }
     const ubdNights = (selectedCheckIn && selectedCheckOut)
         ? Math.round((selectedCheckOut - selectedCheckIn) / 86400000) : 0;
@@ -2208,10 +2255,11 @@ async function submitBooking() {
     }
 
     const calc = calcTotal(Math.round((selectedCheckOut - selectedCheckIn) / 86400000));
+    if (calc.holiday?.matched && !calc.holiday.valid) { toast('Оберіть лише чан або сауну'); return; }
     const btn = document.getElementById('bookBtn'); btn.disabled = true; btn.innerText = 'Зачекайте...';
 
     // 🟢 ТУТ БУЛА ПОМИЛКА: використовуємо firstName, lastName, phone, comment
-    const bData = {
+    const bData = {        ...(calc.holiday?.matched ? { holidayThermal: calc.holiday.includedService || "none" } : {}),
         checkIn: dateStr(selectedCheckIn), checkOut: dateStr(selectedCheckOut), cottage: room?.name || '',
         name: `${firstName} ${lastName}`.trim(), phone: '+380' + phone.replace(/\D/g,''), guests: guestCount,
         pets: _legacyFields.pets, status: 'Очікує оплату', totalPrice: calc.totalPrice, paidAmount: 0, source: (typeof BosoReferral !== 'undefined' ? BosoReferral.getBookingSource() : 'Сайт'), comment: comment,
@@ -2229,6 +2277,12 @@ async function submitBooking() {
         
         if (json.error === 'OVERLAP') { toast('❌ Дати вже зайняті!'); btn.disabled = false; btn.innerText = 'Спробувати ще'; return; }
         if (json.error === 'MIN_STAY') { toast(`❌ Мінімум ${json.requiredMin} ${nightWord(json.requiredMin)}`); btn.disabled = false; btn.innerText = 'Спробувати ще'; return; }
+        if (json.error === 'HOLIDAY_PRICE_MISMATCH' || json.error === 'HOLIDAY_SERVICE_CONFLICT') {
+            toast(json.error === 'HOLIDAY_SERVICE_CONFLICT'
+                ? 'Оберіть лише чан або сауну.'
+                : 'Ціна пакета змінилася. Оновіть сторінку й перевірте суму.');
+            btn.disabled = false; btn.innerText = 'Спробувати ще'; return;
+        }
         if (json.error === 'CLOSED_DATES') { toast('❌ Обраний період містить закриті дати'); btn.disabled = false; btn.innerText = 'Спробувати ще'; return; }
         if (json.error === 'BOOKING_HORIZON') { toast('❌ Бронювання на ці дати ще не відкрито'); btn.disabled = false; btn.innerText = 'Спробувати ще'; return; }
 
@@ -2262,7 +2316,8 @@ function calcTotal(nights) {
     const room = roomsList.find(r => r.id == currentCabinId);
     let co = selectedCheckOut;
     if (!co && selectedCheckIn) { co = new Date(selectedCheckIn); co.setDate(co.getDate() + nights); }
-    let base = calcStayBasePrice(room, selectedCheckIn, co);
+    const holiday = quotePublicHoliday(room, co);
+    let base = holiday.matched && holiday.valid ? holiday.packageTotal : calcStayBasePrice(room, selectedCheckIn, co);
     const extraGuests = Math.max(0, guestCount - (room.capacity || 2));
     const extraPrice = room.extraGuestPrice !== undefined ? room.extraGuestPrice : 2500;
     let extraGuestFee = 0;
@@ -2284,6 +2339,7 @@ function calcTotal(nights) {
     if (typeof BosoServices !== 'undefined' && customServicesList.length) {
         const _svcLines = BosoServices.buildServiceLines(customServicesList, selectedServices, { nights: nights, adults: guestCount, children: 0, serviceDays: serviceDays });
         _svcLines.forEach(function(line) {
+            if (holiday.matched && publicHolidayServiceKind(line)) return;
             if (line.onSite) return;
             if (line.kind === 'pets') petFee += line.fee;
             else if (line.kind === 'crib') cribFee += line.fee;
@@ -2337,6 +2393,7 @@ function calcTotal(nights) {
     if (hasUbd && nights === 1) discountPercent += 0.10;
 
     const amountToDiscount = base + extraGuestFee;
+    if (holiday.matched) discountPercent = 0;
     const discountAmount = Math.round(amountToDiscount * discountPercent);
     
     // 🟢 ДИНАМІЧНИЙ РОЗРАХУНОК ГНУЧКОГО ГРАФІКА
@@ -2352,6 +2409,7 @@ function calcTotal(nights) {
     const totalPrice = amountToDiscount - discountAmount + petFee + earlyFee + lateFee + dayGuestFee + cribFee;
     
     return { 
+        holiday,
         basePrice: base, 
         extraGuestFee, 
         petFee, 
