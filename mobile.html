@@ -2869,11 +2869,16 @@ async function capturePremiumCard(b) {
     }
 
     // 🟢 Вираховуємо базову вартість, якщо вона раптом не передалася
-    let discAmt = Number(b.discountAmount) || 0;
+    let discAmt = 0;
+    let positiveAdjustment = 0;
     let basePrice = Number(b.basePrice);
     const feeSum = (Number(b.extraGuestFee) || 0) + (Number(b.petFee) || 0) + (Number(b.dayGuestFee) || 0) + (Number(b.earlyFee) || 0) + (Number(b.lateFee) || 0) + (cribFeeAmt || 0);
     if (!Number.isFinite(basePrice) || (basePrice <= 0 && total > 0)) {
-        basePrice = Math.max(0, total + discAmt - feeSum);
+        basePrice = Math.max(0, total - feeSum);
+    } else if (b.totalPrice !== '' && b.totalPrice != null && Number.isFinite(Number(b.totalPrice)) && total >= 0) {
+        const delta = Math.round(basePrice + feeSum - total);
+        discAmt = Math.max(0, delta);
+        positiveAdjustment = Math.max(0, -delta);
     }
 
     // Очищаємо коментар
@@ -2910,9 +2915,29 @@ async function capturePremiumCard(b) {
     if (b.petFee > 0) {
         extraHtml += `<div style="${rowStyle}"><span style="${labelStyle}">${iconPaw} Тварини:</span> <span style="${valStyle}">+${b.petFee} ₴</span></div>`;
     }
-    if (b.dayGuestFee > 0) {
-        let label = dayGuestsCount > 0 ? `Денні гості (${dayGuestsCount}):` : `Денні гості:`;
-        extraHtml += `<div style="${rowStyle}"><span style="${labelStyle}">${iconUsers} ${label}</span> <span style="${valStyle}">+${b.dayGuestFee} ₴</span></div>`;
+    if (Number(b.dayGuestFee) > 0) {
+        let remaining = Math.round(Number(b.dayGuestFee));
+        const svc = typeof BosoServices !== 'undefined' && typeof customServicesList !== 'undefined'
+            ? BosoServices.attributeBookingServiceFees(b, customServicesList,
+                Math.max(1, Math.round((Date.parse(b.checkOut) - Date.parse(b.checkIn)) / 86400000)))
+            : { lines: [] };
+        const addService = (label, amount) => {
+            if (amount <= 0) return;
+            const safeLabel = String(label).replace(/[&<>"']/g, ch => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            })[ch]);
+        extraHtml += `<div style="${rowStyle}"><span style="${labelStyle}">${iconUsers} ${safeLabel}</span> <span style="${valStyle}">+${amount} ₴</span></div>`;
+        };
+        for (const line of svc.lines) {
+            if (line.onSite || line.kind === 'pets' || line.kind === 'crib') continue;
+            const amount = Math.min(remaining, Math.max(0, Number(line.amount) || 0));
+            addService(line.name || 'Додаткові послуги', amount);
+            remaining -= amount;
+        }
+        if (remaining > 0) {
+            addService(!svc.lines.length && dayGuestsCount > 0
+                ? 'Денні гості (' + dayGuestsCount + ')' : 'Додаткові послуги', remaining);
+        }
     }
     if (cribFeeAmt > 0) {
         extraHtml += `<div style="${rowStyle}"><span style="${labelStyle}">${iconUsers} Дитяче ліжечко:</span> <span style="${valStyle}">+${cribFeeAmt} ₴</span></div>`;
@@ -2931,8 +2956,11 @@ async function capturePremiumCard(b) {
     if (hasUBD) {
         extraHtml += `<div style="${rowStyle}"><span style="${labelStyle}">${iconShield} УБД:</span> <span style="${valStyle}; color: #556B2F;">Так</span></div>`;
     }
-    if (b.discountAmount > 0) {
-        extraHtml += `<div style="${rowStyle}; margin-top: 16px; padding-top: 12px; border-top: 1px dashed #E5E7EB; color: #DC2626;"><span style="${labelStyle}; color:#DC2626;">${iconDiscount} Знижка:</span> <span style="font-weight: 900;">-${b.discountAmount} ₴</span></div>`;
+    if (positiveAdjustment > 0) {
+        extraHtml += `<div style="${rowStyle}"><span style="${labelStyle}">Коригування суми:</span> <span style="${valStyle}">+${positiveAdjustment} ₴</span></div>`;
+    }
+    if (discAmt > 0) {
+        extraHtml += `<div style="${rowStyle}; margin-top: 16px; padding-top: 12px; border-top: 1px dashed #E5E7EB; color: #DC2626;"><span style="${labelStyle}; color:#DC2626;">${iconDiscount} Знижка:</span> <span style="font-weight: 900;">-${discAmt} ₴</span></div>`;
     }
 
     // Блок коментаря
